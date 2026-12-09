@@ -16,6 +16,7 @@ import xuan.cat.fartherviewdistance.api.event.PlayerSendUnloadChunkEvent;
 import xuan.cat.fartherviewdistance.api.event.PlayerSendViewDistanceEvent;
 import xuan.cat.fartherviewdistance.api.event.PlayerViewMarkSendChunkEvent;
 import xuan.cat.fartherviewdistance.api.event.PlayerViewMarkWaitChunkEvent;
+import xuan.cat.fartherviewdistance.code.ChunkIndex;
 import xuan.cat.fartherviewdistance.code.ChunkServer;
 import xuan.cat.fartherviewdistance.code.data.viewmap.ViewMap;
 import xuan.cat.fartherviewdistance.code.data.viewmap.ViewShape;
@@ -286,6 +287,9 @@ public final class PlayerChunkView {
      */
     public int max() {
         final ConfigData.World configWorld = this.configData.getWorld(this.lastWorld.getName());
+        if(!configWorld.enable || ChunkIndex.getChunkServer().globalPause)
+            return lastWorld.getViewDistance();
+
         int viewDistance = configWorld.maxViewDistance;
         final int clientViewDistance = this.player.getClientViewDistance();
         final Integer forciblyViewDistance = this.forciblyMaxDistance;

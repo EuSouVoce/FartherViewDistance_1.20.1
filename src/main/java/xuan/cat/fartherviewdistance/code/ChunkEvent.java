@@ -142,7 +142,7 @@ public final class ChunkEvent implements Listener {
     @EventHandler(priority = EventPriority.NORMAL)
     public void on(final PacketUnloadChunkEvent event) {
         final PlayerChunkView view = this.chunkServer.getView(event.getPlayer());
-        if (view.viewAPI.isChunkSend(event.getChunkX(), event.getChunkZ()))
+        if (!chunkServer.globalPause && ChunkIndex.getConfigData().getWorld(view.getLastWorld().getName()).enable && view.viewAPI.isChunkSend(event.getChunkX(), event.getChunkZ()))
             event.setCancelled(true);
     }
 
