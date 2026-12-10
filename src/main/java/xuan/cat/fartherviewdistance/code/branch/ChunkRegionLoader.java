@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.world.level.levelgen.RetroGen;
 import org.jetbrains.annotations.Nullable;
 
 import com.mojang.serialization.Codec;
@@ -16,9 +17,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.Registry;
 import net.minecraft.core.SectionPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongArrayTag;
@@ -48,7 +47,6 @@ import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.status.ChunkType;
 import net.minecraft.world.level.chunk.storage.SerializableChunkData;
-import net.minecraft.world.level.levelgen.BelowZeroRetrogen;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.blending.BlendingData;
 import net.minecraft.world.level.levelgen.blending.BlendingData.Packed;
@@ -113,31 +111,28 @@ public final class ChunkRegionLoader {
             final byte locationY = sectionNBT.getByteOr("Y", (byte) 0);
             final int sectionY = world.getSectionIndexFromSectionY(locationY);
             if (sectionY >= 0 && sectionY < sections.length) {
-
-                final BlockState[] presetBlockStates = world.chunkPacketBlockController.getPresetBlockStates(world,
-                        chunkPos,
-                        sectionY);
+                final BlockState[] presetBlockStates = world.chunkPacketBlockController.getPresetBlockStates(world, chunkPos, sectionY);
                 final Codec<PalettedContainer<BlockState>> blockStateCodec = presetBlockStates == null
                         ? blockStateCodecFromFactory
                         : PalettedContainer.codecRW(BlockState.CODEC,
                                 palettedContainerFactory.blockStatesStrategy(),
                                 Blocks.AIR.defaultBlockState(), presetBlockStates);
                 @SuppressWarnings({ "rawtypes", "unchecked" })
-                final PalettedContainer<BlockState> paletteBlock = (PalettedContainer<BlockState>) sectionNBT
+                final PalettedContainer<BlockState> paletteBlock = sectionNBT
                         .getCompound("block_states")
                         .map(compoundTag1 -> ((PalettedContainer<BlockState>) blockStateCodec
                                 .parse((DynamicOps) NbtOps.INSTANCE, (Object) compoundTag1)
-                                .promotePartial(string -> {
-                                }).result().orElse(null)))
+                                .promotePartial(_ -> {})
+                                .result()
+                                .orElse(null)))
                         .orElseGet(palettedContainerFactory::createForBlockStates);
                 // Biome converter
-                final PalettedContainer<Holder<Biome>> paletteBiome = (PalettedContainer<Holder<Biome>>) sectionNBT
-                        .getCompound("biomes")
-                        .map(compoundTag1 -> ((PalettedContainer<Holder<Biome>>) biomeCodec
+                final PalettedContainer<Holder<Biome>> paletteBiome = sectionNBT.getCompound("biomes")
+                        .flatMap(compoundTag1 -> biomeCodec
                                 .parse(NbtOps.INSTANCE, compoundTag1)
-                                .promotePartial(string -> {
-
-                                }).result().orElse(null)))
+                                .promotePartial(_ -> {})
+                                .result()
+                        )
                         .orElseGet(palettedContainerFactory::createForBiomes);
                 final LevelChunkSection chunkSection = new LevelChunkSection(paletteBlock, paletteBiome);
                 sections[sectionY] = chunkSection;
@@ -146,35 +141,25 @@ public final class ChunkRegionLoader {
 
         final long inhabitedTime = nbt.getLong("InhabitedTime").get();
         final ChunkType chunkType = chunkStatus.getChunkType();
-        final BlendingData.Packed packed = (BlendingData.Packed) nbt.read("blending_data", BlendingData.Packed.CODEC)
-                .orElse((Packed) null);
+        final BlendingData.Packed packed = nbt.read("blending_data", Packed.CODEC).orElse(null);
         final BlendingData blendingData = BlendingData.unpack(packed);
 
         ChunkAccess chunk;
         if (chunkType == ChunkType.LEVELCHUNK) {
-            final List<SavedTick<Block>> ListTicksBlock = SavedTick.filterTickListForChunk(
-                    (List<SavedTick<Block>>) nbt.read("block_ticks", ChunkRegionLoader.getBlockTicksCodec())
-                            .orElse(List.of()),
-                    chunkPos);
-            final List<SavedTick<Fluid>> ListTicksFluid = SavedTick.filterTickListForChunk(
-                    (List<SavedTick<Fluid>>) nbt.read("fluid_ticks", ChunkRegionLoader.getFluidTicksCodec())
-                            .orElse(List.of()),
-                    chunkPos);
+            final List<SavedTick<Block>> ListTicksBlock = SavedTick.filterTickListForChunk(nbt.read("block_ticks", ChunkRegionLoader.getBlockTicksCodec()).orElse(List.of()), chunkPos);
+            final List<SavedTick<Fluid>> ListTicksFluid = SavedTick.filterTickListForChunk(nbt.read("fluid_ticks", ChunkRegionLoader.getFluidTicksCodec()).orElse(List.of()), chunkPos);
 
-            final LevelChunkTicks<Block> ticksBlock = new LevelChunkTicks<Block>(ListTicksBlock);
-            final LevelChunkTicks<Fluid> ticksFluid = new LevelChunkTicks<Fluid>(ListTicksFluid);
-            final LevelChunk levelChunk = new LevelChunk(world.getLevel(), chunkPos, upgradeData, ticksBlock,
-                    ticksFluid,
-                    inhabitedTime, sections, null, blendingData);
+            final LevelChunkTicks<Block> ticksBlock = new LevelChunkTicks<>(ListTicksBlock);
+            final LevelChunkTicks<Fluid> ticksFluid = new LevelChunkTicks<>(ListTicksFluid);
+            final LevelChunk levelChunk = new LevelChunk(world.getLevel(), chunkPos, upgradeData, ticksBlock, ticksFluid, inhabitedTime, sections, null, blendingData);
             chunk = levelChunk;
 
             // Block entities
             final List<CompoundTag> blockEntities = nbt.getList("block_entities").stream()
                     .flatMap(ListTag::compoundStream)
                     .toList();
-            for (int entityIndex = 0; entityIndex < blockEntities.size(); ++entityIndex) {
 
-                final CompoundTag entityNBT = blockEntities.get(entityIndex);
+            for (final CompoundTag entityNBT : blockEntities) {
                 final boolean keepPacked = entityNBT.getBoolean("keepPacked").orElse(false);
                 if (keepPacked) {
                     chunk.setBlockEntityNbt(entityNBT);
@@ -192,10 +177,8 @@ public final class ChunkRegionLoader {
             }
         } else {
 
-            final List<SavedTick<Block>> ListTicksBlock = SavedTick.filterTickListForChunk(
-                    nbt.read("block_ticks", ChunkRegionLoader.getBlockTicksCodec()).orElse(List.of()), chunkPos);
-            final List<SavedTick<Fluid>> ListTicksFluid = SavedTick.filterTickListForChunk(
-                    nbt.read("fluid_ticks", ChunkRegionLoader.getFluidTicksCodec()).orElse(List.of()), chunkPos);
+            final List<SavedTick<Block>> ListTicksBlock = SavedTick.filterTickListForChunk(nbt.read("block_ticks", ChunkRegionLoader.getBlockTicksCodec()).orElse(List.of()), chunkPos);
+            final List<SavedTick<Fluid>> ListTicksFluid = SavedTick.filterTickListForChunk(nbt.read("fluid_ticks", ChunkRegionLoader.getFluidTicksCodec()).orElse(List.of()), chunkPos);
 
             final ProtoChunkTicks<Block> protoChunkTicksBlocks = ProtoChunkTicks.load(ListTicksBlock);
             final ProtoChunkTicks<Fluid> protoChunkTicksFluids = ProtoChunkTicks.load(ListTicksFluid);
@@ -208,11 +191,7 @@ public final class ChunkRegionLoader {
 
             protochunk.setInhabitedTime(inhabitedTime);
             if (nbt.contains("below_zero_retrogen")) {
-                final BelowZeroRetrogen tmp = (BelowZeroRetrogen) nbt
-                        .read("below_zero_retrogen", BelowZeroRetrogen.CODEC)
-                        .orElse((BelowZeroRetrogen) null);
-                if (tmp != null)
-                    protochunk.setBelowZeroRetrogen(tmp);
+                nbt.read("below_zero_retrogen", RetroGen.CODEC).ifPresent(protochunk::setRetroGen);
             }
             protochunk.setPersistedStatus(chunkStatus);
             if (chunkStatus.isOrAfter(ChunkStatus.FEATURES)) {
@@ -254,43 +233,40 @@ public final class ChunkRegionLoader {
     }
 
     @Nullable
-    public static BlockEntity loadStatic(final BlockPos pos, final BlockState state, final CompoundTag tag,
-            final HolderLookup.Provider registries) {
-        final BlockEntityType<?> blockEntityType = (BlockEntityType<?>) tag.read("id", ChunkRegionLoader.TYPE_CODEC)
-                .orElse((BlockEntityType<?>) null);
-        if (blockEntityType == null) {
+    public static BlockEntity loadStatic(final BlockPos pos, final BlockState state, final CompoundTag tag, final HolderLookup.Provider registries) {
+        final BlockEntityType<?> blockEntityType = tag.read("id", ChunkRegionLoader.TYPE_CODEC).orElse(null);
+        if (blockEntityType == null)
             return null;
-        } else {
-            BlockEntity blockEntity;
-            try {
-                blockEntity = blockEntityType.create(pos, state);
-            } catch (final Throwable var13) {
-                return null;
-            }
 
-            try {
-                final ProblemReporter.ScopedCollector scopedCollector = new ProblemReporter.ScopedCollector(
-                        blockEntity.problemPath(), null);
+        BlockEntity blockEntity;
+        try {
+            blockEntity = blockEntityType.create(pos, state);
+        } catch (final Throwable var13) {
+            return null;
+        }
 
-                BlockEntity var7;
+        try {
+            final ProblemReporter.ScopedCollector scopedCollector = new ProblemReporter.ScopedCollector(
+                    blockEntity.problemPath(), null);
+
+            BlockEntity var7;
+            try {
+                blockEntity.loadWithComponents(TagValueInput.create(scopedCollector, registries, tag));
+                var7 = blockEntity;
+            } catch (final Throwable var11) {
                 try {
-                    blockEntity.loadWithComponents(TagValueInput.create(scopedCollector, registries, tag));
-                    var7 = blockEntity;
-                } catch (final Throwable var11) {
-                    try {
-                        scopedCollector.close();
-                    } catch (final Throwable var10) {
-                        var11.addSuppressed(var10);
-                    }
-
-                    throw var11;
+                    scopedCollector.close();
+                } catch (final Throwable var10) {
+                    var11.addSuppressed(var10);
                 }
 
-                scopedCollector.close();
-                return var7;
-            } catch (final Throwable var12) {
-                return null;
+                throw var11;
             }
+
+            scopedCollector.close();
+            return var7;
+        } catch (final Throwable var12) {
+            return null;
         }
     }
 
@@ -384,8 +360,7 @@ public final class ChunkRegionLoader {
         return chunkLight;
     }
 
-    public static CompoundTag saveChunk(final ServerLevel world, final ChunkAccess chunk, final ChunkLightCode light,
-            final List<Runnable> asyncRunnable) {
+    public static CompoundTag saveChunk(final ServerLevel world, final ChunkAccess chunk, final ChunkLightCode light, final List<Runnable> asyncRunnable) {
         final int minSection = world.getMinSectionY() - 1;// WorldUtil.getMinLightSection();
         final ChunkPos chunkPos = chunk.getPos();
         final CompoundTag nbt = NbtUtils.addCurrentDataVersion(new CompoundTag());
@@ -401,9 +376,9 @@ public final class ChunkRegionLoader {
             }).ifPresent(nbtData -> nbt.put("blending_data", nbtData));
         }
 
-        final BelowZeroRetrogen belowZeroRetrogen = chunk.getBelowZeroRetrogen();
+        final RetroGen belowZeroRetrogen = chunk.getRetroGen();
         if (belowZeroRetrogen != null) {
-            BelowZeroRetrogen.CODEC.encodeStart(NbtOps.INSTANCE, belowZeroRetrogen).resultOrPartial(sx -> {
+            RetroGen.CODEC.encodeStart(NbtOps.INSTANCE, belowZeroRetrogen).resultOrPartial(sx -> {
             }).ifPresent(nbtData -> nbt.put("below_zero_retrogen", nbtData));
         }
 

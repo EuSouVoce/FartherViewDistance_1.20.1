@@ -158,36 +158,34 @@ public final class ChunkCode implements BranchChunk {
         }
         final BlockState toI = ((CraftBlockData) to).getState();
         for (final LevelChunkSection section : this.levelChunk.getSections()) {
-            if (section != null) {
-                final PalettedContainer<BlockState> blocks = section.getStates();
+            final PalettedContainer<BlockState> blocks = section.getStates();
 
-                // Fast path: if this section doesn't contain any target blocks in its palette,
-                // avoid scanning all 4096 positions.
-                final boolean[] hasTarget = new boolean[] { false };
-                blocks.count((state, count) -> {
-                    if (!hasTarget[0] && state != null && count > 0 && targetBlocks.contains(state.getBlock())) {
-                        hasTarget[0] = true;
-                    }
-                });
-                if (!hasTarget[0]) {
-                    continue;
+            // Fast path: if this section doesn't contain any target blocks in its palette,
+            // avoid scanning all 4096 positions.
+            final boolean[] hasTarget = new boolean[] { false };
+            blocks.count((state, count) -> {
+                if (!hasTarget[0] && state != null && count > 0 && targetBlocks.contains(state.getBlock())) {
+                    hasTarget[0] = true;
                 }
+            });
+            if (!hasTarget[0]) {
+                continue;
+            }
 
-                // NOTE: PalettedContainer#count provides (state, count) pairs, not per-block
-                // locations.
-                // We must iterate all 4096 positions in the section to actually replace blocks.
-                for (int y = 0; y < 16; y++) {
-                    for (int z = 0; z < 16; z++) {
-                        for (int x = 0; x < 16; x++) {
-                            BlockState state = blocks.get(x, y, z);
-                            if (state == null) {
-                                state = Blocks.AIR.defaultBlockState();
-                            }
+            // NOTE: PalettedContainer#count provides (state, count) pairs, not per-block
+            // locations.
+            // We must iterate all 4096 positions in the section to actually replace blocks.
+            for (int y = 0; y < 16; y++) {
+                for (int z = 0; z < 16; z++) {
+                    for (int x = 0; x < 16; x++) {
+                        BlockState state = blocks.get(x, y, z);
+                        if (state == null) {
+                            state = Blocks.AIR.defaultBlockState();
+                        }
 
-                            if (targetBlocks.contains(state.getBlock())) {
-                                state = toI;
-                                blocks.getAndSetUnchecked(x, y, z, toI);
-                            }
+                        if (targetBlocks.contains(state.getBlock())) {
+                            state = toI;
+                            blocks.getAndSetUnchecked(x, y, z, toI);
                         }
                     }
                 }
@@ -213,7 +211,7 @@ public final class ChunkCode implements BranchChunk {
 
     @Override
     public org.bukkit.block.Biome getBiome(final int x, final int y, final int z) {
-        return CraftBiome.minecraftHolderToBukkit(this.levelChunk.getNoiseBiome(x, y, z));
+        return CraftBiome.minecraftHolderToBukkit(this.levelChunk.getBiome(x, y, z));
     }
 
     @Override
@@ -224,7 +222,7 @@ public final class ChunkCode implements BranchChunk {
 
     @Override
     public void setBiome(final int x, final int y, final int z, final org.bukkit.block.Biome biome) {
-        this.levelChunk.setNoiseBiome(x, y, z, CraftBiome.bukkitToMinecraftHolder(biome));
+        this.levelChunk.setBiome(x, y, z, CraftBiome.bukkitToMinecraftHolder(biome));
     }
 
     @Override

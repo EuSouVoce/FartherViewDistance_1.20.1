@@ -25,8 +25,7 @@ public final class ChunkEvent implements Listener {
     private final BranchPacket branchPacket;
     private final BranchMinecraft branchMinecraft;
 
-    public ChunkEvent(final ChunkServer chunkServer, final BranchPacket branchPacket,
-            final BranchMinecraft branchMinecraft) {
+    public ChunkEvent(final ChunkServer chunkServer, final BranchPacket branchPacket, final BranchMinecraft branchMinecraft) {
         this.chunkServer = chunkServer;
         this.branchPacket = branchPacket;
         this.branchMinecraft = branchMinecraft;

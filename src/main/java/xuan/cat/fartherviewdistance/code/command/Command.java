@@ -1,5 +1,10 @@
 package xuan.cat.fartherviewdistance.code.command;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.tree.LiteralCommandNode;
+import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
+import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
 import org.bukkit.entity.Player;
 
 import com.mojang.brigadier.context.CommandContext;
@@ -11,6 +16,44 @@ import xuan.cat.fartherviewdistance.code.data.ConfigData;
 import xuan.cat.fartherviewdistance.code.data.CumulativeReport;
 
 public final class Command {
+
+    public static LiteralCommandNode<CommandSourceStack> bootstrap() {
+        return Commands.literal("viewdistance")
+                .requires(source -> source.getSender().hasPermission("command.viewdistance"))
+
+                .then(Commands.literal("reload")
+                        .executes(Command::reload))
+
+                .then(Commands.literal("report")
+                        .then(Commands.literal("server")
+                                .executes(Command::reportServer))
+                        .then(Commands.literal("thread")
+                                .executes(Command::reportThread))
+                        .then(Commands.literal("world")
+                                .executes(Command::reportWorld))
+                        .then(Commands.literal("player")
+                                .executes(Command::reportPlayer)))
+
+                .then(Commands.literal("start")
+                        .executes(Command::start))
+
+                .then(Commands.literal("stop")
+                        .executes(Command::stop))
+
+                .then(Commands.literal("permissionCheck")
+                        .then(Commands.argument("target", ArgumentTypes.player())
+                                .executes(context -> permissionCheck(context, extractTarget(context)))))
+
+                .then(Commands.literal("debug")
+                        .then(Commands.literal("view")
+                                .then(Commands.argument("target", ArgumentTypes.player())
+                                        .executes(context -> Command.debugView(context, extractTarget(context))))))
+                .build();
+    }
+
+    private static Player extractTarget(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        return context.getArgument("target", PlayerSelectorArgumentResolver.class).resolve(context.getSource()).getFirst();
+    }
 
     public static int reload(final CommandContext<CommandSourceStack> context) {
         final CommandSourceStack source = context.getSource();
