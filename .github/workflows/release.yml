@@ -33,7 +33,7 @@ jobs:
             ' gradle.properties
           }
 
-          versions=$(get_property modrinth_game_versions)
+          versions=$(get_property supported_versions)
 
           if [ -z "$versions" ]; then
             versions=$(get_property minecraft_version)
