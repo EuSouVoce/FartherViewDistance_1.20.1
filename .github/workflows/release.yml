@@ -1,0 +1,119 @@
+name: Publish release on Modrinth and Hangar
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect Minecraft versions
+        id: meta
+        shell: bash
+        run: |
+          get_property() {
+            awk -F= -v key="$1" '
+              /^[[:space:]]*#/ { next }
+              {
+                k = $1
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+                if (k == key) {
+                  sub(/^[^=]*=/, "")
+                  gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+                  gsub(/^["\047]|["\047]$/, "")
+                  print
+                  exit
+                }
+              }
+            ' gradle.properties
+          }
+
+          versions=$(get_property modrinth_game_versions)
+
+          if [ -z "$versions" ]; then
+            versions=$(get_property minecraft_version)
+          fi
+
+          if [ -z "$versions" ]; then
+            echo "Minecraft version not found!"
+            exit 1
+          fi
+
+          versions=$(echo "$versions" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d')
+
+          echo "Detected Minecraft versions:"
+          echo "$versions"
+
+          {
+            echo "game_versions<<EOF"
+            echo "$versions"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          
+          platform_dependencies=$(printf '%s\n' "$versions" | jq -Rsc '
+            split("\n") | map(select(length > 0)) | {PAPER: .}
+          ')
+
+          {
+            echo "platform_dependencies<<EOF"
+            echo "$platform_dependencies"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download release assets
+        uses: robinraju/release-downloader@v1
+        with:
+          repository: ${{ github.repository }}
+          tag: ${{ github.event.release.tag_name }}
+          fileName: "*"
+          out-file-path: release-assets
+
+      - name: Publish to Modrinth
+        uses: Kir-Antipov/mc-publish@v3
+        with:
+          modrinth-id: ${{ secrets.MODRINTH_PROJECT_ID }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+
+          files: release-assets/*
+
+          name: ${{ github.event.release.name }}
+          version: ${{ github.event.release.tag_name }}
+          changelog: ${{ github.event.release.body }}
+          version-type: release
+
+          environment: server
+
+          loaders: |
+            paper
+            folia
+            purpur
+
+          game-versions: ${{ steps.meta.outputs.game_versions }}
+          game-version-filter: none
+
+      - name: Publish to Hangar
+        uses: milkdrinkers/Hangar-Publish@v2
+        with:
+          api_token: ${{ secrets.HANGAR_TOKEN }}
+
+          slug: fartherviewdistance_test
+          version: ${{ github.event.release.tag_name }}
+          channel: Release
+          description: ${{ github.event.release.body }}
+
+          files: |
+            [
+              {
+                "path": "release-assets/*.jar",
+                "platforms": ["PAPER"]
+              }
+            ]
+
+          platform_dependencies: ${{ steps.meta.outputs.platform_dependencies }}
+
+

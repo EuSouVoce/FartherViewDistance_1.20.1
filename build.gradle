@@ -28,8 +28,8 @@ repositories {
 }
 
 dependencies {
-    paperweight.paperDevBundle("${paper_version}")
-    compileOnly("io.papermc.paper:paper-api:${paper_version}")
+    paperweight.paperDevBundle("${minecraft_version}.build.+")
+    compileOnly("io.papermc.paper:paper-api:${minecraft_version}.build.+")
 
     compileOnly("me.clip:placeholderapi:2.12.2")
     compileOnly("com.mojang:datafixerupper:8.0.16")
@@ -42,6 +42,6 @@ dependencies {
 
 processResources {
     filesMatching("paper-plugin.yml") {
-        expand(version: project.version)
+        expand(version: project.version, api_version: minecraft_version)
     }
 }
