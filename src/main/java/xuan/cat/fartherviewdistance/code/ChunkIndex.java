@@ -25,7 +25,7 @@ public final class ChunkIndex extends JavaPlugin {
     private static ConfigData configData;
     private static BranchPacket branchPacket;
     private static BranchMinecraft branchMinecraft;
-    private static final Set<String> SUPPORTED = Set.of("26.4");
+    private static final Set<String> SUPPORTED = Set.of("26.4", "26.4.1");
     private static boolean folia;
 
     @Override
